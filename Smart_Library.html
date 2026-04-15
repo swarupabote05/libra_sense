@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LibraSense — Smart Library Noise Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #080b10;
+    --surface: #0d1117;
+    --surface2: #141921;
+    --surface3: #1c2333;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --accent: #00e5a0;
+    --accent2: #00b4ff;
+    --accent3: #ff6b35;
+    --warn: #ffd166;
+    --danger: #ff4560;
+    --text: #e8eaf0;
+    --muted: #6b7591;
+    --mono: 'Space Mono', monospace;
+    --display: 'Syne', sans-serif;
+  }
+  body.light-theme {
+    --bg: #f6f7fb;
+    --surface: #ffffff;
+    --surface2: #f4f6fb;
+    --surface3: #e7ecf6;
+    --border: rgba(15,23,42,0.08);
+    --border2: rgba(15,23,42,0.12);
+    --accent: #006b50;
+    --accent2: #0053a3;
+    --accent3: #c0402f;
+    --warn: #bb8c00;
+    --danger: #c0392b;
+    --text: #111827;
+    --muted: #5e6d85;
+  }
+  body.light-theme::before {
+    background-image: linear-gradient(rgba(0,0,0,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,0.02) 1px, transparent 1px);
+  }
+  body.light-theme::after {
+    background: radial-gradient(circle, rgba(0,107,80,0.08) 0%, transparent 70%);
+  }
+  body.light-theme header {
+    background: rgba(255,255,255,0.85);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--display); min-height: 100vh; overflow-x: hidden; }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background-image: linear-gradient(rgba(0,229,160,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,229,160,0.03) 1px, transparent 1px);
+    background-size: 40px 40px; pointer-events: none; z-index: 0;
+  }
+  body::after {
+    content: ''; position: fixed; width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(0,229,160,0.06) 0%, transparent 70%);
+    top: -100px; left: 50%; transform: translateX(-50%); pointer-events: none; z-index: 0;
+  }
+  .app { position: relative; z-index: 1; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 32px; border-bottom: 1px solid var(--border);
+    background: rgba(8,11,16,0.8); backdrop-filter: blur(12px);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon { width: 36px; height: 36px; background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .logo-text { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-text span { color: var(--accent); }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .status-pill { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border: 1px solid var(--border2); border-radius: 100px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background 0.4s; }
+  .status-dot.live { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .btn-start { background: var(--accent); color: #000; border: none; padding: 10px 24px; border-radius: 8px; font-family: var(--display); font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; letter-spacing: 0.3px; }
+  .btn-start:hover { background: #00ffb3; transform: translateY(-1px); }
+  .btn-theme { background: transparent; color: var(--text); border: 1px solid var(--border2); padding: 10px 18px; border-radius: 8px; font-family: var(--display); font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+  .btn-theme:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-start.active { background: var(--danger); color: #fff; }
+  .nav-tabs { display: flex; gap: 4px; }
+  .nav-tab { padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-family: var(--display); font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+  .nav-tab.active { background: var(--surface2); border-color: var(--border2); color: var(--text); }
+  .nav-tab:hover:not(.active) { border-color: var(--border2); color: var(--text); }
+  .main { display: grid; grid-template-columns: 1fr 340px; gap: 0; min-height: calc(100vh - 73px); }
+  .left-panel { padding: 24px 28px; border-right: 1px solid var(--border); }
+  .right-panel { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  .section-label { font-family: var(--mono); font-size: 10px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-bottom: 12px; }
+  .noise-meter-section { margin-bottom: 28px; }
+  .meter-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px 28px; display: flex; align-items: center; gap: 32px; }
+  .big-level { min-width: 200px; }
+  .level-badge { display: inline-flex; align-items: center; gap: 10px; padding: 10px 20px; border-radius: 12px; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; transition: all 0.4s; margin-bottom: 10px; }
+  .level-badge.silent  { background: rgba(107,117,145,0.15); color: #a0aec0; border: 1px solid rgba(107,117,145,0.3); }
+  .level-badge.low     { background: rgba(0,229,160,0.12); color: var(--accent); border: 1px solid rgba(0,229,160,0.3); }
+  .level-badge.medium  { background: rgba(255,209,102,0.12); color: var(--warn); border: 1px solid rgba(255,209,102,0.3); }
+  .level-badge.noisy   { background: rgba(255,69,96,0.15); color: var(--danger); border: 1px solid rgba(255,69,96,0.4); }
+  .db-display { font-family: var(--mono); font-size: 48px; font-weight: 700; color: var(--text); line-height: 1; margin-bottom: 4px; transition: color 0.3s; }
+  .db-unit { font-size: 16px; color: var(--muted); font-weight: 400; }
+  .bar-meter { flex: 1; }
+  .bar-meter-track { height: 56px; background: var(--surface2); border-radius: 12px; overflow: hidden; position: relative; border: 1px solid var(--border); }
+  .bar-meter-fill { height: 100%; width: 0%; border-radius: 12px; transition: width 0.1s ease-out; background: linear-gradient(90deg, var(--accent) 0%, #00b4ff 50%, var(--danger) 100%); background-size: 300% 100%; position: relative; }
+  .bar-meter-fill::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 3px; background: white; border-radius: 2px; box-shadow: 0 0 12px white; }
+  .bar-markers { display: flex; justify-content: space-between; padding: 4px 2px 0; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .waveform-section { margin-bottom: 28px; }
+  .waveform-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 20px; height: 100px; overflow: hidden; }
+  #waveCanvas { width: 100%; height: 68px; display: block; }
+
+  /* ── LIBRARY MAP ── */
+  .map-section { margin-bottom: 28px; }
+  .library-map-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+  .library-map { position: relative; width: 100%; background: var(--surface2); border-radius: 12px; border: 1px solid var(--border2); overflow: hidden; }
+  .map-svg { width: 100%; height: auto; display: block; }
+  .map-bench { cursor: pointer; transition: all 0.3s; }
+  .map-bench rect { transition: fill 0.3s, stroke 0.3s; }
+  .map-bench:hover rect { opacity: 0.85; }
+  .bench-label { font-family: 'Space Mono', monospace; font-size: 11px; font-weight: 700; fill: #fff; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+  .bench-db { font-family: 'Space Mono', monospace; font-size: 9px; fill: rgba(255,255,255,0.7); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+
+  /* ── HEATMAP ── */
+  .heatmap-section { margin-bottom: 28px; }
+  .heatmap-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .zone-cell { aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; transition: all 0.4s; position: relative; overflow: hidden; background: var(--surface); }
+  .zone-cell::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 0.4s; }
+  .zone-cell.z-silent::before  { background: rgba(107,117,145,0.1); opacity:1; }
+  .zone-cell.z-low::before     { background: rgba(0,229,160,0.15); opacity:1; }
+  .zone-cell.z-medium::before  { background: rgba(255,209,102,0.2); opacity:1; }
+  .zone-cell.z-noisy::before   { background: rgba(255,69,96,0.25); opacity:1; }
+  .zone-cell.z-noisy { border-color: rgba(255,69,96,0.5); animation: noisyPulse 1.5s ease-in-out infinite; }
+  @keyframes noisyPulse { 0%,100%{box-shadow:0 0 0 0 rgba(255,69,96,0.3)} 50%{box-shadow:0 0 0 6px rgba(255,69,96,0)} }
+  .zone-cell .zone-name { font-size: 9px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; position: relative; z-index:1; }
+  .zone-cell .zone-icon { font-size: 20px; position: relative; z-index:1; }
+  .zone-cell .zone-bar { width: 70%; height: 3px; border-radius: 2px; background: var(--border2); position: relative; z-index:1; overflow:hidden; }
+  .zone-cell .zone-bar-fill { height:100%; border-radius:2px; transition: width 0.5s, background 0.5s; }
+  .chart-section { }
+  .chart-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 20px; }
+  #trendChart { height: 180px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .stat-label { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+  .stat-value { font-size: 28px; font-weight: 800; line-height: 1; }
+  .stat-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .alert-feed { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+  .alert-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 260px; }
+  .alert-list::-webkit-scrollbar { width: 4px; }
+  .alert-list::-webkit-scrollbar-track { background: transparent; }
+  .alert-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+  .alert-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); font-size: 12px; animation: slideIn 0.3s ease-out; transition: all 0.3s; }
+  @keyframes slideIn { from { opacity:0; transform: translateX(12px); } }
+  .alert-item.alert-warn  { border-color: rgba(255,209,102,0.3); }
+  .alert-item.alert-danger { border-color: rgba(255,69,96,0.35); background: rgba(255,69,96,0.06); }
+  .alert-item.alert-ok { border-color: rgba(0,229,160,0.25); }
+  .alert-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; margin-top:3px; }
+  .alert-dot.warn { background: var(--warn); }
+  .alert-dot.danger { background: var(--danger); }
+  .alert-dot.ok { background: var(--accent); }
+  .alert-text { flex:1; line-height: 1.4; color: var(--text); }
+  .alert-time { font-family: var(--mono); font-size: 10px; color: var(--muted); flex-shrink:0; margin-top:2px; }
+  .zone-selector { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .zone-select-grid { display: grid; grid-template-columns: repeat(5,1fr); gap: 6px; margin-top: 10px; }
+  .zone-btn { padding: 6px 4px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface2); font-family: var(--mono); font-size: 10px; color: var(--muted); cursor: pointer; text-align: center; transition: all 0.2s; text-transform: uppercase; }
+  .zone-btn.active { border-color: var(--accent2); color: var(--accent2); background: rgba(0,180,255,0.1); }
+  .zone-btn:hover { border-color: var(--border2); }
+  .active-zone-info { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .zone-big-name { font-size: 22px; font-weight: 800; margin: 6px 0 2px; }
+  .zone-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  /* ── COMPLAINTS DASHBOARD ── */
+  .complaints-panel { display: none; padding: 24px 28px; }
+  .complaints-panel.active { display: block; }
+  .complaint-form-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 24px; }
+  .complaint-form-title { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+  .complaint-form-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 20px; line-height: 1.6; }
+  .form-row { margin-bottom: 14px; }
+  .form-label { font-family: var(--mono); font-size: 10px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; display: block; }
+  .form-input, .form-select, .form-textarea {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border2);
+    border-radius: 8px; padding: 10px 14px; color: var(--text);
+    font-family: var(--mono); font-size: 13px; outline: none; transition: border 0.2s;
+  }
+  .form-input:focus, .form-select:focus, .form-textarea:focus { border-color: var(--accent2); }
+  .form-textarea { min-height: 80px; resize: vertical; }
+  .form-select option { background: var(--surface2); }
+  .btn-submit-complaint {
+    background: var(--accent2); color: #000; border: none; padding: 12px 28px;
+    border-radius: 8px; font-family: var(--display); font-size: 14px; font-weight: 700;
+    cursor: pointer; transition: all 0.2s; width: 100%; margin-top: 6px;
+  }
+  .btn-submit-complaint:hover { background: #33c6ff; transform: translateY(-1px); }
+  .anon-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 100px; background: rgba(0,229,160,0.1); border: 1px solid rgba(0,229,160,0.3); font-family: var(--mono); font-size: 10px; color: var(--accent); margin-bottom: 16px; }
+
+  /* Complaints inbox (operator only) */
+  .operator-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+  .operator-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .operator-title { font-size: 16px; font-weight: 800; }
+  .btn-operator-toggle { background: transparent; border: 1px solid var(--border2); color: var(--muted); padding: 6px 14px; border-radius: 6px; font-family: var(--mono); font-size: 11px; cursor: pointer; transition: all 0.2s; }
+  .btn-operator-toggle:hover { border-color: var(--warn); color: var(--warn); }
+  .operator-locked { text-align: center; padding: 20px; }
+  .operator-locked-icon { font-size: 32px; margin-bottom: 10px; }
+  .operator-locked-text { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+  .operator-pin-wrap { display: flex; gap: 8px; justify-content: center; }
+  .pin-input { width: 44px; height: 48px; text-align: center; background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px; color: var(--text); font-family: var(--mono); font-size: 18px; font-weight: 700; outline: none; transition: border 0.2s; }
+  .pin-input:focus { border-color: var(--accent2); }
+  .btn-pin-submit { background: var(--accent); color: #000; border: none; padding: 10px 20px; border-radius: 8px; font-family: var(--display); font-size: 13px; font-weight: 700; cursor: pointer; margin-top: 14px; transition: all 0.2s; }
+  .btn-pin-submit:hover { background: #00ffb3; }
+  .operator-inbox { display: none; }
+  .operator-inbox.visible { display: block; }
+  .complaint-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 10px; animation: slideIn 0.3s ease-out; }
+  .complaint-card.unread { border-color: rgba(0,180,255,0.4); }
+  .complaint-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+  .complaint-bench { font-family: var(--mono); font-size: 11px; color: var(--accent2); font-weight: 700; }
+  .complaint-time { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .complaint-type-badge { display: inline-block; padding: 2px 8px; border-radius: 100px; font-family: var(--mono); font-size: 10px; margin-bottom: 6px; }
+  .complaint-type-badge.noise { background: rgba(255,69,96,0.15); color: var(--danger); border: 1px solid rgba(255,69,96,0.3); }
+  .complaint-type-badge.help { background: rgba(0,180,255,0.12); color: var(--accent2); border: 1px solid rgba(0,180,255,0.3); }
+  .complaint-type-badge.other { background: rgba(255,209,102,0.12); color: var(--warn); border: 1px solid rgba(255,209,102,0.3); }
+  .complaint-msg { font-size: 13px; color: var(--text); line-height: 1.5; margin-bottom: 8px; }
+  .complaint-anon-note { font-family: var(--mono); font-size: 10px; color: var(--accent); }
+  .complaint-actions { display: flex; gap: 8px; margin-top: 10px; }
+  .btn-complaint-action { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border2); background: transparent; color: var(--muted); font-family: var(--mono); font-size: 10px; cursor: pointer; transition: all 0.2s; }
+  .btn-complaint-action:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-complaint-resolve { border-color: rgba(0,229,160,0.3); color: var(--accent); }
+  .btn-complaint-resolve:hover { background: rgba(0,229,160,0.1); }
+  .no-complaints { text-align: center; padding: 30px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .complaint-stats-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-bottom: 16px; }
+  .cstat { background: var(--surface2); border-radius: 8px; padding: 10px; text-align: center; border: 1px solid var(--border); }
+  .cstat-val { font-size: 22px; font-weight: 800; }
+  .cstat-lbl { font-family: var(--mono); font-size: 9px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+
+  /* Toast */
+  .toast-container { position: fixed; top: 90px; right: 24px; z-index: 200; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+  .toast { background: var(--surface2); border: 1px solid var(--danger); border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; font-size: 13px; min-width: 280px; animation: toastIn 0.4s cubic-bezier(0.16, 1, 0.3, 1); box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
+  .toast.toast-warn { border-color: var(--warn); }
+  .toast.toast-ok { border-color: var(--accent); }
+  @keyframes toastIn { from { opacity:0; transform: translateX(24px); } }
+  .toast-icon { font-size: 20px; }
+  .toast-body { flex:1; }
+  .toast-title { font-weight: 700; margin-bottom: 2px; }
+  .toast-msg { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+
+  /* Overlay */
+  .overlay { position: fixed; inset: 0; background: rgba(8,11,16,0.9); display: flex; align-items: center; justify-content: center; z-index: 300; backdrop-filter: blur(8px); }
+  .overlay-card { background: var(--surface); border: 1px solid var(--border2); border-radius: 20px; padding: 48px; text-align: center; max-width: 360px; }
+  .overlay-icon { font-size: 56px; margin-bottom: 20px; }
+  .overlay-title { font-size: 26px; font-weight: 800; margin-bottom: 10px; }
+  .overlay-sub { color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 28px; font-family: var(--mono); }
+  .btn-allow { background: var(--accent); color: #000; border: none; padding: 14px 36px; border-radius: 10px; font-family: var(--display); font-size: 16px; font-weight: 700; cursor: pointer; transition: all 0.2s; width: 100%; }
+  .btn-allow:hover { background: #00ffb3; transform: translateY(-2px); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
+  .leg { display: flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .leg-dot { width:8px; height:8px; border-radius:50%; }
+
+  /* Audio alert banner */
+  .audio-alert-banner {
+    display: none; position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--surface2); border: 2px solid var(--danger);
+    border-radius: 14px; padding: 14px 24px; z-index: 250;
+    text-align: center; min-width: 340px; max-width: 500px;
+    box-shadow: 0 8px 40px rgba(255,69,96,0.3);
+    animation: alertSlideUp 0.4s cubic-bezier(0.16,1,0.3,1);
+  }
+  @keyframes alertSlideUp { from { opacity:0; transform: translateX(-50%) translateY(20px); } }
+  .audio-alert-banner.visible { display: block; }
+  .alert-banner-title { font-size: 16px; font-weight: 800; color: var(--danger); margin-bottom: 4px; }
+  .alert-banner-msg { font-family: var(--mono); font-size: 12px; color: var(--text); margin-bottom: 10px; line-height: 1.5; }
+  .btn-dismiss-alert { background: transparent; border: 1px solid var(--border2); color: var(--muted); padding: 6px 16px; border-radius: 6px; font-family: var(--mono); font-size: 11px; cursor: pointer; transition: all 0.2s; }
+  .btn-dismiss-alert:hover { border-color: var(--text); color: var(--text); }
+
+  /* Success msg */
+  .success-banner { display: none; background: rgba(0,229,160,0.1); border: 1px solid rgba(0,229,160,0.4); border-radius: 10px; padding: 12px 16px; margin-top: 14px; font-family: var(--mono); font-size: 12px; color: var(--accent); text-align: center; }
+  .success-banner.visible { display: block; }
+
+  .page-monitor { display: block; }
+  .page-monitor.hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- Overlay -->
+<div class="overlay" id="overlay">
+  <div class="overlay-card">
+    <div class="overlay-icon">🎤</div>
+    <div class="overlay-title">LibraSense</div>
+    <div class="overlay-sub">Smart Library Noise Monitor<br><br>Click below to start monitoring.<br>Allow microphone access when prompted.</div>
+    <button class="btn-allow" onclick="startMonitoring()">Start Monitoring</button>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- Audio Alert Banner -->
+<div class="audio-alert-banner" id="audioAlertBanner">
+  <div class="alert-banner-title">🔊 High Noise Alert!</div>
+  <div class="alert-banner-msg" id="audioAlertMsg">Bench B3 is above 75 dB. Please maintain silence in the library.</div>
+  <button class="btn-dismiss-alert" onclick="dismissAudioAlert()">Dismiss</button>
+</div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">📚</div>
+    <div class="logo-text">Libra<span>Sense</span></div>
+  </div>
+  <div class="header-right">
+    <div class="nav-tabs">
+      <button class="nav-tab active" onclick="switchPage('monitor')">📊 Monitor</button>
+      <button class="nav-tab" onclick="switchPage('complaints')">💬 Talk to Librarian</button>
+    </div>
+    <div class="status-pill">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusText">Offline</span>
+    </div>
+    <div style="font-family:var(--mono);font-size:11px;color:var(--muted)" id="clockEl"></div>
+    <button class="btn-theme" id="themeToggle" onclick="toggleTheme()">🌙 Dark</button>
+    <button class="btn-start" id="mainBtn" onclick="toggleMonitoring()">▶️ Start</button>
+  </div>
+</header>
+
+<!-- MONITOR PAGE -->
+<div class="page-monitor" id="pageMonitor">
+<div class="main">
+  <div class="left-panel">
+
+    <!-- Noise Meter -->
+    <div class="noise-meter-section">
+      <div class="section-label">Real-time Noise Level</div>
+      <div class="meter-wrap">
+        <div class="big-level">
+          <div class="level-badge silent" id="levelBadge">
+            <span id="levelIcon">🔇</span>
+            <span id="levelText">SILENT</span>
+          </div>
+          <div class="db-display" id="dbDisplay">-- <span class="db-unit">dB</span></div>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:4px" id="zoneActiveLabel">Bench: —</div>
+        </div>
+        <div class="bar-meter" style="flex:1">
+          <div class="bar-meter-track">
+            <div class="bar-meter-fill" id="barFill"></div>
+          </div>
+          <div class="bar-markers">
+            <span>0 dB</span><span>25</span><span>50</span><span>75</span><span>100 dB</span>
+          </div>
+          <div class="legend" style="margin-top:10px">
+            <div class="leg"><div class="leg-dot" style="background:#6b7591"></div>Silent (&lt;30)</div>
+            <div class="leg"><div class="leg-dot" style="background:var(--accent)"></div>Low (30-35)</div>
+            <div class="leg"><div class="leg-dot" style="background:var(--danger)"></div>Noisy (&gt;35)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Waveform -->
+    <div class="waveform-section">
+      <div class="section-label">Live Waveform</div>
+      <div class="waveform-wrap">
+        <canvas id="waveCanvas"></canvas>
+      </div>
+    </div>
+
+    <!-- Library Map -->
+    <div class="map-section">
+      <div class="section-label">Library Floor Map — Click a bench to monitor it</div>
+      <div class="library-map-wrap">
+        <div class="library-map">
+          <svg class="map-svg" viewBox="0 0 700 380" xmlns="http://www.w3.org/2000/svg" id="librarySVG">
+            <!-- Background rooms -->
+            <rect x="0" y="0" width="700" height="380" fill="#141921" rx="0"/>
+            <!-- Room labels -->
+            <text x="350" y="18" font-family="Space Mono,monospace" font-size="10" fill="#6b7591" text-anchor="middle" letter-spacing="2">LIBRARY FLOOR PLAN</text>
+            <!-- Walls outline -->
+            <rect x="10" y="24" width="680" height="350" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1.5" rx="4"/>
+
+            <!-- Entry area label -->
+            <text x="50" y="45" font-family="Space Mono,monospace" font-size="8" fill="#6b7591" text-anchor="middle">ENTRY</text>
+            <!-- Exit label -->
+            <text x="650" y="45" font-family="Space Mono,monospace" font-size="8" fill="#6b7591" text-anchor="middle">EXIT</text>
+            <!-- Front Desk -->
+            <rect x="260" y="28" width="180" height="28" fill="rgba(0,180,255,0.08)" stroke="rgba(0,180,255,0.3)" stroke-width="1" rx="4"/>
+            <text x="350" y="46" font-family="Space Mono,monospace" font-size="9" fill="#00b4ff" text-anchor="middle">📋 FRONT DESK / LIBRARIAN</text>
+
+            <!-- Section dividers -->
+            <line x1="10" y1="200" x2="690" y2="200" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="4,4"/>
+            <line x1="350" y1="60" x2="350" y2="380" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="4,4"/>
+
+            <!-- Aisle labels -->
+            <text x="175" y="75" font-family="Space Mono,monospace" font-size="8" fill="#6b7591" text-anchor="middle">READING ZONE A</text>
+            <text x="525" y="75" font-family="Space Mono,monospace" font-size="8" fill="#6b7591" text-anchor="middle">READING ZONE B</text>
+            <text x="175" y="215" font-family="Space Mono,monospace" font-size="8" fill="#6b7591" text-anchor="middle">STUDY ZONE C</text>
+            <text x="525" y="215" font-family="Space Mono,monospace" font-size="8" fill="#6b7591" text-anchor="middle">STUDY ZONE D</text>
+
+            <!-- ZONE A BENCHES (B1–B10) -->
+            <!-- Row 1: B1–B5 -->
+            <g class="map-bench" id="mb-B1" onclick="setBenchFromMap('B1')" title="Bench B1">
+              <rect x="22" y="82" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="50" y="97">B1</text>
+              <text class="bench-db" x="50" y="110" id="mdb-B1">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B2" onclick="setBenchFromMap('B2')" title="Bench B2">
+              <rect x="88" y="82" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="116" y="97">B2</text>
+              <text class="bench-db" x="116" y="110" id="mdb-B2">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B3" onclick="setBenchFromMap('B3')" title="Bench B3">
+              <rect x="154" y="82" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="182" y="97">B3</text>
+              <text class="bench-db" x="182" y="110" id="mdb-B3">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B4" onclick="setBenchFromMap('B4')" title="Bench B4">
+              <rect x="220" y="82" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="248" y="97">B4</text>
+              <text class="bench-db" x="248" y="110" id="mdb-B4">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B5" onclick="setBenchFromMap('B5')" title="Bench B5">
+              <rect x="286" y="82" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="314" y="97">B5</text>
+              <text class="bench-db" x="314" y="110" id="mdb-B5">--dB</text>
+            </g>
+            <!-- Row 2: B6–B10 -->
+            <g class="map-bench" id="mb-B6" onclick="setBenchFromMap('B6')" title="Bench B6">
+              <rect x="22" y="130" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="50" y="145">B6</text>
+              <text class="bench-db" x="50" y="158" id="mdb-B6">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B7" onclick="setBenchFromMap('B7')" title="Bench B7">
+              <rect x="88" y="130" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="116" y="145">B7</text>
+              <text class="bench-db" x="116" y="158" id="mdb-B7">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B8" onclick="setBenchFromMap('B8')" title="Bench B8">
+              <rect x="154" y="130" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="182" y="145">B8</text>
+              <text class="bench-db" x="182" y="158" id="mdb-B8">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B9" onclick="setBenchFromMap('B9')" title="Bench B9">
+              <rect x="220" y="130" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="248" y="145">B9</text>
+              <text class="bench-db" x="248" y="158" id="mdb-B9">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B10" onclick="setBenchFromMap('B10')" title="Bench B10">
+              <rect x="286" y="130" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="314" y="145">B10</text>
+              <text class="bench-db" x="314" y="158" id="mdb-B10">--dB</text>
+            </g>
+
+            <!-- ZONE B BENCHES (B11–B20) -->
+            <g class="map-bench" id="mb-B11" onclick="setBenchFromMap('B11')" title="Bench B11">
+              <rect x="362" y="82" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="390" y="97">B11</text>
+              <text class="bench-db" x="390" y="110" id="mdb-B11">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B12" onclick="setBenchFromMap('B12')" title="Bench B12">
+              <rect x="428" y="82" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="456" y="97">B12</text>
+              <text class="bench-db" x="456" y="110" id="mdb-B12">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B13" onclick="setBenchFromMap('B13')" title="Bench B13">
+              <rect x="494" y="82" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="522" y="97">B13</text>
+              <text class="bench-db" x="522" y="110" id="mdb-B13">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B14" onclick="setBenchFromMap('B14')" title="Bench B14">
+              <rect x="560" y="82" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="588" y="97">B14</text>
+              <text class="bench-db" x="588" y="110" id="mdb-B14">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B15" onclick="setBenchFromMap('B15')" title="Bench B15">
+              <rect x="626" y="82" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="654" y="97">B15</text>
+              <text class="bench-db" x="654" y="110" id="mdb-B15">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B16" onclick="setBenchFromMap('B16')" title="Bench B16">
+              <rect x="362" y="130" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="390" y="145">B16</text>
+              <text class="bench-db" x="390" y="158" id="mdb-B16">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B17" onclick="setBenchFromMap('B17')" title="Bench B17">
+              <rect x="428" y="130" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="456" y="145">B17</text>
+              <text class="bench-db" x="456" y="158" id="mdb-B17">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B18" onclick="setBenchFromMap('B18')" title="Bench B18">
+              <rect x="494" y="130" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="522" y="145">B18</text>
+              <text class="bench-db" x="522" y="158" id="mdb-B18">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B19" onclick="setBenchFromMap('B19')" title="Bench B19">
+              <rect x="560" y="130" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="588" y="145">B19</text>
+              <text class="bench-db" x="588" y="158" id="mdb-B19">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B20" onclick="setBenchFromMap('B20')" title="Bench B20">
+              <rect x="626" y="130" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="654" y="145">B20</text>
+              <text class="bench-db" x="654" y="158" id="mdb-B20">--dB</text>
+            </g>
+
+            <!-- ZONE C BENCHES (B21–B30) -->
+            <g class="map-bench" id="mb-B21" onclick="setBenchFromMap('B21')" title="Bench B21">
+              <rect x="22" y="220" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="50" y="235">B21</text>
+              <text class="bench-db" x="50" y="248" id="mdb-B21">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B22" onclick="setBenchFromMap('B22')" title="Bench B22">
+              <rect x="88" y="220" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="116" y="235">B22</text>
+              <text class="bench-db" x="116" y="248" id="mdb-B22">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B23" onclick="setBenchFromMap('B23')" title="Bench B23">
+              <rect x="154" y="220" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="182" y="235">B23</text>
+              <text class="bench-db" x="182" y="248" id="mdb-B23">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B24" onclick="setBenchFromMap('B24')" title="Bench B24">
+              <rect x="220" y="220" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="248" y="235">B24</text>
+              <text class="bench-db" x="248" y="248" id="mdb-B24">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B25" onclick="setBenchFromMap('B25')" title="Bench B25">
+              <rect x="286" y="220" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="314" y="235">B25</text>
+              <text class="bench-db" x="314" y="248" id="mdb-B25">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B26" onclick="setBenchFromMap('B26')" title="Bench B26">
+              <rect x="22" y="268" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="50" y="283">B26</text>
+              <text class="bench-db" x="50" y="296" id="mdb-B26">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B27" onclick="setBenchFromMap('B27')" title="Bench B27">
+              <rect x="88" y="268" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="116" y="283">B27</text>
+              <text class="bench-db" x="116" y="296" id="mdb-B27">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B28" onclick="setBenchFromMap('B28')" title="Bench B28">
+              <rect x="154" y="268" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="182" y="283">B28</text>
+              <text class="bench-db" x="182" y="296" id="mdb-B28">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B29" onclick="setBenchFromMap('B29')" title="Bench B29">
+              <rect x="220" y="268" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="248" y="283">B29</text>
+              <text class="bench-db" x="248" y="296" id="mdb-B29">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B30" onclick="setBenchFromMap('B30')" title="Bench B30">
+              <rect x="286" y="268" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="314" y="283">B30</text>
+              <text class="bench-db" x="314" y="296" id="mdb-B30">--dB</text>
+            </g>
+
+            <!-- ZONE D BENCHES (B31–B40) -->
+            <g class="map-bench" id="mb-B31" onclick="setBenchFromMap('B31')" title="Bench B31">
+              <rect x="362" y="220" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="390" y="235">B31</text>
+              <text class="bench-db" x="390" y="248" id="mdb-B31">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B32" onclick="setBenchFromMap('B32')" title="Bench B32">
+              <rect x="428" y="220" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="456" y="235">B32</text>
+              <text class="bench-db" x="456" y="248" id="mdb-B32">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B33" onclick="setBenchFromMap('B33')" title="Bench B33">
+              <rect x="494" y="220" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="522" y="235">B33</text>
+              <text class="bench-db" x="522" y="248" id="mdb-B33">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B34" onclick="setBenchFromMap('B34')" title="Bench B34">
+              <rect x="560" y="220" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="588" y="235">B34</text>
+              <text class="bench-db" x="588" y="248" id="mdb-B34">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B35" onclick="setBenchFromMap('B35')" title="Bench B35">
+              <rect x="626" y="220" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="654" y="235">B35</text>
+              <text class="bench-db" x="654" y="248" id="mdb-B35">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B36" onclick="setBenchFromMap('B36')" title="Bench B36">
+              <rect x="362" y="268" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="390" y="283">B36</text>
+              <text class="bench-db" x="390" y="296" id="mdb-B36">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B37" onclick="setBenchFromMap('B37')" title="Bench B37">
+              <rect x="428" y="268" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="456" y="283">B37</text>
+              <text class="bench-db" x="456" y="296" id="mdb-B37">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B38" onclick="setBenchFromMap('B38')" title="Bench B38">
+              <rect x="494" y="268" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="522" y="283">B38</text>
+              <text class="bench-db" x="522" y="296" id="mdb-B38">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B39" onclick="setBenchFromMap('B39')" title="Bench B39">
+              <rect x="560" y="268" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="588" y="283">B39</text>
+              <text class="bench-db" x="588" y="296" id="mdb-B39">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B40" onclick="setBenchFromMap('B40')" title="Bench B40">
+              <rect x="626" y="268" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="654" y="283">B40</text>
+              <text class="bench-db" x="654" y="296" id="mdb-B40">--dB</text>
+            </g>
+
+            <!-- Row 3 mid: B41-B45 (extra benches bottom area) -->
+            <g class="map-bench" id="mb-B41" onclick="setBenchFromMap('B41')" title="Bench B41">
+              <rect x="100" y="326" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="128" y="341">B41</text>
+              <text class="bench-db" x="128" y="354" id="mdb-B41">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B42" onclick="setBenchFromMap('B42')" title="Bench B42">
+              <rect x="175" y="326" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="203" y="341">B42</text>
+              <text class="bench-db" x="203" y="354" id="mdb-B42">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B43" onclick="setBenchFromMap('B43')" title="Bench B43">
+              <rect x="469" y="326" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="497" y="341">B43</text>
+              <text class="bench-db" x="497" y="354" id="mdb-B43">--dB</text>
+            </g>
+            <g class="map-bench" id="mb-B44" onclick="setBenchFromMap('B44')" title="Bench B44">
+              <rect x="545" y="326" width="56" height="36" rx="6" fill="#1c2333" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+              <text class="bench-label" x="573" y="341">B44</text>
+              <text class="bench-db" x="573" y="354" id="mdb-B44">--dB</text>
+            </g>
+
+            <!-- Map Legend -->
+            <rect x="15" y="170" width="8" height="8" rx="2" fill="#6b7591"/>
+            <text x="26" y="178" font-family="Space Mono,monospace" font-size="8" fill="#6b7591">Silent</text>
+            <rect x="65" y="170" width="8" height="8" rx="2" fill="#00e5a0"/>
+            <text x="76" y="178" font-family="Space Mono,monospace" font-size="8" fill="#6b7591">Low</text>
+            <rect x="110" y="170" width="8" height="8" rx="2" fill="#ff4560"/>
+            <text x="121" y="178" font-family="Space Mono,monospace" font-size="8" fill="#6b7591">Noisy (&gt;35dB)</text>
+
+            <!-- Active indicator -->
+            <text x="350" y="178" font-family="Space Mono,monospace" font-size="8" fill="#00b4ff" text-anchor="middle" id="mapActiveLabel">Active: —</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Trend Chart -->
+    <div class="chart-section">
+      <div class="section-label">Noise Trend — Last 60 Seconds</div>
+      <div class="chart-wrap">
+        <canvas id="trendChart"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <div class="active-zone-info">
+      <div class="section-label">Active Bench</div>
+      <div class="zone-big-name" id="activeZoneName">—</div>
+      <div class="zone-meta" id="activeZoneMeta">Click a bench on the map</div>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Alerts Today</div>
+        <div class="stat-value" id="statAlerts" style="color:var(--danger)">0</div>
+        <div class="stat-sub">noise events</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Peak Level</div>
+        <div class="stat-value" id="statPeak" style="color:var(--warn)">—</div>
+        <div class="stat-sub">decibels</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Avg Level</div>
+        <div class="stat-value" id="statAvg" style="color:var(--accent2)">—</div>
+        <div class="stat-sub">this session</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Quiet %</div>
+        <div class="stat-value" id="statQuiet" style="color:var(--accent)">—</div>
+        <div class="stat-sub">of session</div>
+      </div>
+    </div>
+    <div class="zone-selector">
+      <div class="section-label">Quick Bench Select</div>
+      <div class="zone-select-grid" id="zoneSelectGrid"></div>
+    </div>
+    <div class="alert-feed">
+      <div class="section-label" style="margin-bottom:0">Alert Feed</div>
+      <div class="alert-list" id="alertList">
+        <div style="text-align:center;color:var(--muted);font-family:var(--mono);font-size:11px;padding:20px 0">
+          No alerts yet.<br>Start monitoring to begin.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- COMPLAINTS PAGE -->
+<div class="complaints-panel" id="pageComplaints">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start;">
+
+    <!-- Left: Student complaint form -->
+    <div>
+      <div class="section-label">Anonymous Student Communication</div>
+      <div class="complaint-form-card">
+        <div class="complaint-form-title">💬 Talk to the Librarian</div>
+        <div class="complaint-form-sub">Your message is completely anonymous. Your identity will never be revealed — not to other students, not on screen. Only the librarian operator can see this inbox.</div>
+        <div class="anon-badge">🔒 100% Anonymous — Identity Hidden</div>
+
+        <div class="form-row">
+          <label class="form-label">Your Bench Number</label>
+          <select class="form-select" id="complaintBench">
+            <option value="">— Select your bench —</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Issue Type</label>
+          <select class="form-select" id="complaintType">
+            <option value="noise">🔊 Someone is making noise near me</option>
+            <option value="help">📚 I need help from the librarian</option>
+            <option value="other">💡 Other concern / suggestion</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Your Message (optional)</label>
+          <textarea class="form-textarea" id="complaintMsg" placeholder="Describe the issue or your request... (optional)"></textarea>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Urgency</label>
+          <select class="form-select" id="complaintUrgency">
+            <option value="low">🟢 Low — When you get a chance</option>
+            <option value="medium">🟡 Medium — Please attend soon</option>
+            <option value="high">🔴 High — Urgent, please come now</option>
+          </select>
+        </div>
+        <button class="btn-submit-complaint" onclick="submitComplaint()">Send Anonymously →</button>
+        <div class="success-banner" id="successBanner">✅ Message sent! The librarian will attend to your issue shortly. Your identity remains hidden.</div>
+      </div>
+
+      <!-- Info card -->
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;">
+        <div class="section-label">How This Works</div>
+        <div style="font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.8;">
+          🔒 No name, email, or ID is collected<br>
+          👁 Only the librarian operator sees complaints<br>
+          🎭 Other students never see your message<br>
+          ⚡ Librarian is notified immediately<br>
+          🗑 Old messages are cleared daily
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Operator inbox (PIN protected) -->
+    <div>
+      <div class="section-label">Operator / Librarian Dashboard</div>
+      <div class="operator-panel">
+        <div class="operator-header">
+          <div class="operator-title">🔐 Librarian Inbox</div>
+          <button class="btn-operator-toggle" id="btnOperatorToggle" onclick="toggleOperatorLock()">Lock</button>
+        </div>
+
+        <!-- Locked state -->
+        <div class="operator-locked" id="operatorLocked">
+          <div class="operator-locked-icon">🔒</div>
+          <div class="operator-locked-text">This inbox is only visible to the librarian.<br>Enter your 4-digit PIN to access complaints.</div>
+          <div class="operator-pin-wrap" id="pinWrap">
+            <input type="password" maxlength="1" class="pin-input" id="pin1" oninput="pinNext(this,'pin2')" onkeydown="pinKeyDown(event,this,'')"/>
+            <input type="password" maxlength="1" class="pin-input" id="pin2" oninput="pinNext(this,'pin3')" onkeydown="pinKeyDown(event,this,'pin1')"/>
+            <input type="password" maxlength="1" class="pin-input" id="pin3" oninput="pinNext(this,'pin4')" onkeydown="pinKeyDown(event,this,'pin2')"/>
+            <input type="password" maxlength="1" class="pin-input" id="pin4" oninput="pinNext(this,null)" onkeydown="pinKeyDown(event,this,'pin3')"/>
+          </div>
+          <br>
+          <button class="btn-pin-submit" onclick="submitPin()">Unlock Dashboard</button>
+          <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:10px;">Default PIN: 1234 · Change in settings</div>
+        </div>
+
+        <!-- Unlocked inbox -->
+        <div class="operator-inbox" id="operatorInbox">
+          <div class="complaint-stats-row">
+            <div class="cstat"><div class="cstat-val" id="cstatTotal" style="color:var(--accent2)">0</div><div class="cstat-lbl">Total</div></div>
+            <div class="cstat"><div class="cstat-val" id="cstatUnread" style="color:var(--warn)">0</div><div class="cstat-lbl">Unread</div></div>
+            <div class="cstat"><div class="cstat-val" id="cstatResolved" style="color:var(--accent)">0</div><div class="cstat-lbl">Resolved</div></div>
+          </div>
+          <div id="complaintsList">
+            <div class="no-complaints">No complaints yet.<br>Students can submit anonymously on the left.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- .app -->
+
+<script>
+// ── BENCH DEFINITIONS (B1–B44) ──
+const BENCHES = [];
+for (let i = 1; i <= 44; i++) BENCHES.push({ id: 'B' + i, name: 'Bench B' + i });
+
+// ── STATE ──
+let audioContext, analyser, microphone, animFrame;
+let isMonitoring = false;
+let activeBench = BENCHES[0];
+let benchData = {};
+let sessionReadings = [];
+let alertCount = 0;
+let peakDb = 0;
+let noisyStartTime = {};
+let noiseAlertCooldown = {};
+let audioAlertTimeout = null;
+let operatorUnlocked = false;
+const OPERATOR_PIN = '1234';
+let complaints = [];
+let resolvedCount = 0;
+
+BENCHES.forEach(b => { benchData[b.id] = { level: 0, category: 'silent' }; });
+
+// ── PAGE SWITCHING ──
+function switchPage(page) {
+  document.querySelectorAll('.nav-tab').forEach((t,i) => t.classList.toggle('active', (i===0&&page==='monitor')||(i===1&&page==='complaints')));
+  document.getElementById('pageMonitor').classList.toggle('hidden', page !== 'monitor');
+  document.getElementById('pageComplaints').classList.toggle('active', page === 'complaints');
+}
+
+// ── CLOCK ──
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clockEl').textContent = now.toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+setInterval(updateClock, 1000); updateClock();
+
+// ── BUILD BENCH SELECTOR ──
+function buildZoneSelector() {
+  const grid = document.getElementById('zoneSelectGrid');
+  grid.innerHTML = '';
+  BENCHES.slice(0,20).forEach(b => {
+    const btn = document.createElement('div');
+    btn.className = 'zone-btn' + (b.id === activeBench.id ? ' active' : '');
+    btn.textContent = b.id;
+    btn.title = b.name;
+    btn.onclick = () => setActiveBench(b);
+    btn.id = 'zbtn-' + b.id;
+    grid.appendChild(btn);
+  });
+}
+
+// ── BUILD COMPLAINT BENCH DROPDOWN ──
+function buildComplaintBenchSelect() {
+  const sel = document.getElementById('complaintBench');
+  sel.innerHTML = '<option value="">— Select your bench —</option>';
+  BENCHES.forEach(b => {
+    const opt = document.createElement('option');
+    opt.value = b.id;
+    opt.textContent = b.name;
+    sel.appendChild(opt);
+  });
+}
+
+function setActiveBench(b) {
+  activeBench = b;
+  document.getElementById('activeZoneName').textContent = '🪑 ' + b.name;
+  document.getElementById('activeZoneMeta').textContent = 'Monitoring noise at ' + b.name;
+  document.getElementById('zoneActiveLabel').textContent = 'Bench: ' + b.id;
+  document.getElementById('mapActiveLabel').textContent = 'Active: ' + b.id;
+  document.querySelectorAll('.zone-btn').forEach(btn => btn.classList.remove('active'));
+  const zbtn = document.getElementById('zbtn-' + b.id);
+  if (zbtn) zbtn.classList.add('active');
+  // Highlight map bench
+  document.querySelectorAll('.map-bench rect').forEach(r => r.style.strokeWidth = '1');
+  const mb = document.getElementById('mb-' + b.id);
+  if (mb) mb.querySelector('rect').style.strokeWidth = '2.5';
+}
+
+function setBenchFromMap(id) {
+  const b = BENCHES.find(x => x.id === id);
+  if (b) setActiveBench(b);
+}
+
+// ── WAVEFORM ──
+const waveCanvas = document.getElementById('waveCanvas');
+const waveCtx = waveCanvas.getContext('2d');
+function drawWaveform(dataArray) {
+  const w = waveCanvas.offsetWidth, h = 68;
+  waveCanvas.width = w; waveCanvas.height = h;
+  waveCtx.clearRect(0,0,w,h);
+  const sliceW = w / dataArray.length;
+  waveCtx.beginPath();
+  waveCtx.strokeStyle = '#00e5a0';
+  waveCtx.lineWidth = 1.5;
+  waveCtx.shadowColor = '#00e5a0';
+  waveCtx.shadowBlur = 6;
+  for (let i = 0; i < dataArray.length; i++) {
+    const v = (dataArray[i] / 128.0);
+    const y = v * h / 2;
+    if (i === 0) waveCtx.moveTo(0, y);
+    else waveCtx.lineTo(i * sliceW, y);
+  }
+  waveCtx.stroke();
+}
+function drawIdleWaveform() {
+  const w = waveCanvas.offsetWidth || 600, h = 68;
+  waveCanvas.width = w; waveCanvas.height = h;
+  waveCtx.clearRect(0,0,w,h);
+  waveCtx.beginPath();
+  waveCtx.strokeStyle = 'rgba(107,117,145,0.3)';
+  waveCtx.lineWidth = 1;
+  waveCtx.moveTo(0, h/2);
+  waveCtx.lineTo(w, h/2);
+  waveCtx.stroke();
+}
+drawIdleWaveform();
+
+// ── TREND CHART ──
+const trendLabels = Array.from({length:60}, (_,i) => i===0?'0s':i%10===0?`-${60-i}s`:'');
+const trendData = new Array(60).fill(null);
+const trendChart = new Chart(document.getElementById('trendChart'), {
+  type: 'line',
+  data: {
+    labels: trendLabels,
+    datasets: [{
+      label: 'dB Level',
+      data: trendData,
+      borderColor: '#00e5a0',
+      backgroundColor: 'rgba(0,229,160,0.07)',
+      borderWidth: 1.5, fill: true, tension: 0.4, pointRadius: 0,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    animation: { duration: 100 },
+    scales: {
+      x: { grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#6b7591',font:{family:'Space Mono',size:9},maxTicksLimit:7} },
+      y: { min:0, max:100, grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#6b7591',font:{family:'Space Mono',size:9},callback:v=>v+'dB'} }
+    },
+    plugins: { legend:{display:false}, tooltip:{enabled:false} }
+  }
+});
+
+// ── AUDIO PROCESSING ──
+function getCategory(db) {
+  if (db < 30) return 'silent';
+  if (db < 35) return 'low';
+  return 'noisy';
+}
+function getCategoryColor(cat) {
+  return {silent:'#6b7591',low:'#00e5a0',noisy:'#ff4560'}[cat];
+}
+function getCategoryIcon(cat) {
+  return {silent:'🔇',low:'🔉',noisy:'📢'}[cat];
+}
+
+function processAudio() {
+  if (!analyser) return;
+  const bufferLength = analyser.fftSize;
+  const dataArray = new Uint8Array(bufferLength);
+  const timeArray = new Uint8Array(bufferLength);
+  analyser.getByteFrequencyData(dataArray);
+  analyser.getByteTimeDomainData(timeArray);
+  let sum = 0;
+  for (let i = 0; i < dataArray.length; i++) sum += dataArray[i] * dataArray[i];
+  const rms = Math.sqrt(sum / dataArray.length);
+  const db = Math.min(100, Math.round(rms * 100 / 255));
+  benchData[activeBench.id].level = db;
+  const cat = getCategory(db);
+  benchData[activeBench.id].category = cat;
+  simulateNeighbors(activeBench.id, db);
+  updateMeter(db, cat);
+  updateMapBenches();
+  drawWaveform(timeArray);
+  trendData.push(db);
+  if (trendData.length > 60) trendData.shift();
+  trendChart.data.datasets[0].data = [...trendData];
+  trendChart.update('none');
+  sessionReadings.push(db);
+  if (db > peakDb) { peakDb = db; document.getElementById('statPeak').textContent = db; }
+  const avg = Math.round(sessionReadings.reduce((a,b)=>a+b,0)/sessionReadings.length);
+  document.getElementById('statAvg').textContent = avg;
+  const quietPct = Math.round(sessionReadings.filter(v=>v<30).length/sessionReadings.length*100);
+  document.getElementById('statQuiet').textContent = quietPct + '%';
+  checkAlerts(activeBench, db, cat);
+  animFrame = requestAnimationFrame(processAudio);
+}
+
+function simulateNeighbors(activeId, db) {
+  BENCHES.forEach(b => {
+    if (b.id === activeId) return;
+    const prev = benchData[b.id].level;
+    const noise = (Math.random()-0.5) * 6;
+    const newVal = Math.max(0, Math.min(100, prev * 0.85 + noise + (Math.random()<0.015?Math.random()*35:0)));
+    benchData[b.id].level = Math.round(newVal);
+    benchData[b.id].category = getCategory(newVal);
+  });
+}
+
+// ── METER UPDATE ──
+function updateMeter(db, cat) {
+  const fill = document.getElementById('barFill');
+  fill.style.width = db + '%';
+  fill.style.backgroundPosition = (100-db) + '% 0';
+  const badge = document.getElementById('levelBadge');
+  badge.className = 'level-badge ' + cat;
+  document.getElementById('levelIcon').textContent = getCategoryIcon(cat);
+  document.getElementById('levelText').textContent = cat.toUpperCase();
+  document.getElementById('dbDisplay').innerHTML = db + ' <span class="db-unit">dB</span>';
+}
+
+// ── MAP UPDATE ──
+const colorMap = {silent:'#2a3040',low:'rgba(0,229,160,0.35)',noisy:'rgba(255,69,96,0.55)'};
+const strokeMap = {silent:'rgba(255,255,255,0.15)',low:'rgba(0,229,160,0.7)',noisy:'rgba(255,69,96,0.9)'};
+
+function updateMapBenches() {
+  BENCHES.forEach(b => {
+    const mb = document.getElementById('mb-' + b.id);
+    const mdb = document.getElementById('mdb-' + b.id);
+    if (!mb) return;
+    const d = benchData[b.id];
+    const rect = mb.querySelector('rect');
+    rect.setAttribute('fill', colorMap[d.category]);
+    rect.setAttribute('stroke', strokeMap[d.category]);
+    if (mdb) mdb.textContent = d.level + 'dB';
+  });
+}
+
+// ── ALERTS ──
+function checkAlerts(bench, db, cat) {
+  const key = bench.id;
+  if (cat === 'noisy') {
+    if (!noisyStartTime[key]) noisyStartTime[key] = Date.now();
+    const secs = Math.round((Date.now()-noisyStartTime[key])/1000);
+    if (secs > 0 && secs % 15 === 0) {
+      triggerAlert(`${bench.name} has been noisy for ${secs}s`, 'danger');
+    }
+    // Audio alert for >75dB — throttled per bench
+    if (db > 75) {
+      const now = Date.now();
+      if (!noiseAlertCooldown[key] || now - noiseAlertCooldown[key] > 20000) {
+        noiseAlertCooldown[key] = now;
+        triggerAudioAlert(bench, db);
+      }
+    }
+  } else {
+    if (noisyStartTime[key]) {
+      const secs = Math.round((Date.now()-noisyStartTime[key])/1000);
+      if (secs >= 5) addAlertItem(`${bench.name} quieted after ${secs}s of noise`, 'ok');
+      delete noisyStartTime[key];
+    }
+  }
+}
+
+function triggerAlert(msg, type) {
+  alertCount++;
+  document.getElementById('statAlerts').textContent = alertCount;
+  addAlertItem(msg, type);
+  showToast(msg, type);
+}
+
+function addAlertItem(msg, type) {
+  const list = document.getElementById('alertList');
+  const placeholder = list.querySelector('div:not(.alert-item)');
+  if (placeholder) placeholder.remove();
+  const now = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const item = document.createElement('div');
+  item.className = `alert-item alert-${type}`;
+  const dotClass = type==='danger'?'danger':type==='warn'?'warn':'ok';
+  item.innerHTML = `<div class="alert-dot ${dotClass}"></div><div class="alert-text">${msg}</div><div class="alert-time">${now}</div>`;
+  list.insertBefore(item, list.firstChild);
+  if (list.children.length > 30) list.removeChild(list.lastChild);
+}
+
+function showToast(msg, type) {
+  const c = document.getElementById('toastContainer');
+  const t = document.createElement('div');
+  t.className = `toast toast-${type}`;
+  const icons = {danger:'🔴',warn:'🟡',ok:'🟢'};
+  const titles = {danger:'Noise Alert!',warn:'High Activity',ok:'Zone Quieted'};
+  t.innerHTML = `<div class="toast-icon">${icons[type]||'📢'}</div><div class="toast-body"><div class="toast-title">${titles[type]||'Alert'}</div><div class="toast-msg">${msg}</div></div>`;
+  c.appendChild(t);
+  setTimeout(()=>{ t.style.opacity='0'; t.style.transition='opacity 0.5s'; setTimeout(()=>t.remove(),500); },4000);
+}
+
+// ── AUDIO ALERT (>75dB) ──
+function triggerAudioAlert(bench, db) {
+  // Polite audio announcement
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+    const msg = new SpeechSynthesisUtterance(
+      `Attention please. Noise level at ${bench.name} has exceeded 75 decibels. ` +
+      `Kindly maintain silence in the library. Thank you for your cooperation.`
+    );
+    msg.rate = 0.85;
+    msg.pitch = 1.0;
+    msg.volume = 0.9;
+    window.speechSynthesis.speak(msg);
+  }
+
+  // Also play a soft chime
+  playAlertChime();
+
+  // Show banner
+  const banner = document.getElementById('audioAlertBanner');
+  const msg = document.getElementById('audioAlertMsg');
+  msg.textContent = `${bench.name} is at ${db} dB — above 75 dB threshold. Please maintain library silence.`;
+  banner.classList.add('visible');
+  if (audioAlertTimeout) clearTimeout(audioAlertTimeout);
+  audioAlertTimeout = setTimeout(() => banner.classList.remove('visible'), 12000);
+
+  addAlertItem(`⚠️ AUDIO ALERT: ${bench.name} at ${db} dB — announcement made`, 'danger');
+}
+
+function playAlertChime() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const freqs = [523, 659, 784];
+    freqs.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0, ctx.currentTime + i * 0.15);
+      gain.gain.linearRampToValueAtTime(0.15, ctx.currentTime + i * 0.15 + 0.05);
+      gain.gain.linearRampToValueAtTime(0, ctx.currentTime + i * 0.15 + 0.4);
+      osc.start(ctx.currentTime + i * 0.15);
+      osc.stop(ctx.currentTime + i * 0.15 + 0.5);
+    });
+    setTimeout(() => ctx.close(), 2000);
+  } catch(e) {}
+}
+
+function dismissAudioAlert() {
+  document.getElementById('audioAlertBanner').classList.remove('visible');
+  if (audioAlertTimeout) clearTimeout(audioAlertTimeout);
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+}
+
+// ── START / STOP ──
+async function startMonitoring() {
+  document.getElementById('overlay').style.display = 'none';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    audioContext = new (window.AudioContext||window.webkitAudioContext)();
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 256;
+    microphone = audioContext.createMediaStreamSource(stream);
+    microphone.connect(analyser);
+    isMonitoring = true;
+    document.getElementById('statusDot').classList.add('live');
+    document.getElementById('statusText').textContent = 'Live';
+    document.getElementById('mainBtn').textContent = '⏹ Stop';
+    document.getElementById('mainBtn').classList.add('active');
+    addAlertItem('Monitoring started — ' + activeBench.name + ' active', 'ok');
+    processAudio();
+  } catch(e) {
+    alert('Microphone access denied. Please allow microphone and try again.');
+    document.getElementById('overlay').style.display = 'flex';
+  }
+}
+
+function stopMonitoring() {
+  isMonitoring = false;
+  if (animFrame) cancelAnimationFrame(animFrame);
+  if (microphone) microphone.disconnect();
+  if (audioContext) audioContext.close();
+  analyser = null;
+  document.getElementById('statusDot').classList.remove('live');
+  document.getElementById('statusText').textContent = 'Offline';
+  document.getElementById('mainBtn').textContent = '▶️ Start';
+  document.getElementById('mainBtn').classList.remove('active');
+  document.getElementById('barFill').style.width = '0%';
+  document.getElementById('dbDisplay').innerHTML = '-- <span class="db-unit">dB</span>';
+  drawIdleWaveform();
+  addAlertItem('Monitoring stopped', 'warn');
+}
+
+function toggleMonitoring() {
+  if (!isMonitoring) {
+    document.getElementById('overlay').style.display = 'flex';
+  } else {
+    stopMonitoring();
+  }
+}
+
+// ── COMPLAINTS SYSTEM ──
+function submitComplaint() {
+  const bench = document.getElementById('complaintBench').value;
+  const type = document.getElementById('complaintType').value;
+  const msg = document.getElementById('complaintMsg').value.trim();
+  const urgency = document.getElementById('complaintUrgency').value;
+
+  if (!bench) { alert('Please select your bench number.'); return; }
+
+  const complaint = {
+    id: Date.now(),
+    bench: bench,
+    type: type,
+    msg: msg || '(No additional message)',
+    urgency: urgency,
+    time: new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),
+    date: new Date().toLocaleDateString('en-IN'),
+    resolved: false,
+    read: false,
+  };
+
+  complaints.unshift(complaint);
+  renderComplaintsList();
+  updateComplaintStats();
+
+  // Success msg
+  const banner = document.getElementById('successBanner');
+  banner.classList.add('visible');
+  setTimeout(() => banner.classList.remove('visible'), 5000);
+
+  // Reset form
+  document.getElementById('complaintBench').value = '';
+  document.getElementById('complaintMsg').value = '';
+
+  // Notify operator via toast
+  const urgencyLabels = {low:'Low priority',medium:'Medium priority',high:'🚨 URGENT'};
+  showToast(`New anonymous complaint from ${bench} · ${urgencyLabels[urgency]}`, urgency==='high'?'danger':'warn');
+}
+
+function renderComplaintsList() {
+  const container = document.getElementById('complaintsList');
+  if (complaints.length === 0) {
+    container.innerHTML = '<div class="no-complaints">No complaints yet.<br>Students can submit anonymously on the left.</div>';
+    return;
+  }
+  container.innerHTML = '';
+  complaints.forEach(c => {
+    const card = document.createElement('div');
+    card.className = 'complaint-card' + (c.read ? '' : ' unread');
+    card.id = 'complaint-' + c.id;
+    const urgencyColors = {low:'var(--accent)',medium:'var(--warn)',high:'var(--danger)'};
+    const urgencyIcons = {low:'🟢',medium:'🟡',high:'🔴'};
+    const typeLabels = {noise:'🔊 Noise Issue',help:'📚 Needs Help',other:'💡 Other'};
+    card.innerHTML = `
+      <div class="complaint-card-header">
+        <span class="complaint-bench">📍 ${c.bench}</span>
+        <span class="complaint-time">${c.date} ${c.time}</span>
+      </div>
+      <span class="complaint-type-badge ${c.type}">${typeLabels[c.type]}</span>
+      <div style="font-family:var(--mono);font-size:10px;margin-bottom:6px;color:${urgencyColors[c.urgency]}">${urgencyIcons[c.urgency]} ${c.urgency.charAt(0).toUpperCase()+c.urgency.slice(1)} urgency</div>
+      <div class="complaint-msg">${escapeHtml(c.msg)}</div>
+      <div class="complaint-anon-note">🔒 Anonymous · Student identity hidden</div>
+      <div class="complaint-actions">
+        ${c.resolved ? '<span style="font-family:var(--mono);font-size:10px;color:var(--accent)">✅ Resolved</span>' :
+          `<button class="btn-complaint-action btn-complaint-resolve" onclick="resolveComplaint(${c.id})">✅ Mark Resolved</button>`}
+        <button class="btn-complaint-action" onclick="deleteComplaint(${c.id})">🗑 Dismiss</button>
+      </div>
+    `;
+    container.appendChild(card);
+    // Mark as read
+    c.read = true;
+  });
+  updateComplaintStats();
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function resolveComplaint(id) {
+  const c = complaints.find(x => x.id === id);
+  if (c) { c.resolved = true; resolvedCount++; renderComplaintsList(); }
+}
+
+function deleteComplaint(id) {
+  const idx = complaints.findIndex(x => x.id === id);
+  if (idx > -1) complaints.splice(idx, 1);
+  renderComplaintsList();
+}
+
+function updateComplaintStats() {
+  document.getElementById('cstatTotal').textContent = complaints.length;
+  document.getElementById('cstatUnread').textContent = complaints.filter(c => !c.resolved).length;
+  document.getElementById('cstatResolved').textContent = resolvedCount;
+}
+
+// ── OPERATOR PIN ──
+function pinNext(el, nextId) {
+  if (el.value && nextId) {
+    document.getElementById(nextId).focus();
+  }
+}
+function pinKeyDown(e, el, prevId) {
+  if (e.key === 'Backspace' && !el.value && prevId) {
+    document.getElementById(prevId).focus();
+  }
+  if (e.key === 'Enter') submitPin();
+}
+function submitPin() {
+  const pin = ['pin1','pin2','pin3','pin4'].map(id => document.getElementById(id).value).join('');
+  if (pin === OPERATOR_PIN) {
+    operatorUnlocked = true;
+    document.getElementById('operatorLocked').style.display = 'none';
+    document.getElementById('operatorInbox').classList.add('visible');
+    document.getElementById('btnOperatorToggle').style.display = 'inline-block';
+    renderComplaintsList();
+  } else {
+    ['pin1','pin2','pin3','pin4'].forEach(id => { document.getElementById(id).value = ''; document.getElementById(id).style.borderColor='var(--danger)'; });
+    setTimeout(()=>{ ['pin1','pin2','pin3','pin4'].forEach(id=>document.getElementById(id).style.borderColor=''); },1500);
+    document.getElementById('pin1').focus();
+  }
+}
+function toggleOperatorLock() {
+  operatorUnlocked = false;
+  document.getElementById('operatorLocked').style.display = 'block';
+  document.getElementById('operatorInbox').classList.remove('visible');
+  ['pin1','pin2','pin3','pin4'].forEach(id => document.getElementById(id).value = '');
+}
+
+// ── THEME SUPPORT ┟
+const THEME_KEY = 'libraSenseTheme';
+function applyTheme(theme) {
+  const body = document.body;
+  const button = document.getElementById('themeToggle');
+  if (theme === 'light') {
+    body.classList.add('light-theme');
+    if (button) button.textContent = '☀️ Light';
+  } else {
+    body.classList.remove('light-theme');
+    if (button) button.textContent = '🌙 Dark';
+  }
+  localStorage.setItem(THEME_KEY, theme);
+}
+function toggleTheme() {
+  applyTheme(document.body.classList.contains('light-theme') ? 'dark' : 'light');
+}
+function loadTheme() {
+  const saved = localStorage.getItem(THEME_KEY);
+  applyTheme(saved === 'light' ? 'light' : 'dark');
+}
+
+// ── INIT ──
+buildZoneSelector();
+buildComplaintBenchSelect();
+setActiveBench(BENCHES[0]);
+loadTheme();
+</script>
+</body>
+</html>
+
