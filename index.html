@@ -19,8 +19,8 @@
     --accent3: #ff6b35;
     --warn: #ffd166;
     --danger: #ff4560;
-    --text: #e8eaf0;
-    --muted: #6b7591;
+    --text: #d7dfe9;
+    --muted: #94a2b8;
     --mono: 'Space Mono', monospace;
     --display: 'Syne', sans-serif;
   }
@@ -36,8 +36,8 @@
     --accent3: #c0402f;
     --warn: #bb8c00;
     --danger: #c0392b;
-    --text: #111827;
-    --muted: #5e6d85;
+    --text: #0f172a;
+    --muted: #475569;
   }
   body.light-theme::before {
     background-image: linear-gradient(rgba(0,0,0,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,0.02) 1px, transparent 1px);
@@ -345,8 +345,8 @@
           </div>
           <div class="legend" style="margin-top:10px">
             <div class="leg"><div class="leg-dot" style="background:#6b7591"></div>Silent (&lt;30)</div>
-            <div class="leg"><div class="leg-dot" style="background:var(--accent)"></div>Low (30-35)</div>
-            <div class="leg"><div class="leg-dot" style="background:var(--danger)"></div>Noisy (&gt;35)</div>
+            <div class="leg"><div class="leg-dot" style="background:var(--accent)"></div>Low (20-30)</div>
+            <div class="leg"><div class="leg-dot" style="background:var(--danger)"></div>Noisy (&gt;30)</div>
           </div>
         </div>
       </div>
@@ -629,7 +629,7 @@
             <rect x="65" y="170" width="8" height="8" rx="2" fill="#00e5a0"/>
             <text x="76" y="178" font-family="Space Mono,monospace" font-size="8" fill="#6b7591">Low</text>
             <rect x="110" y="170" width="8" height="8" rx="2" fill="#ff4560"/>
-            <text x="121" y="178" font-family="Space Mono,monospace" font-size="8" fill="#6b7591">Noisy (&gt;35dB)</text>
+            <text x="121" y="178" font-family="Space Mono,monospace" font-size="8" fill="#6b7591">Noisy (&gt;30dB)</text>
 
             <!-- Active indicator -->
             <text x="350" y="178" font-family="Space Mono,monospace" font-size="8" fill="#00b4ff" text-anchor="middle" id="mapActiveLabel">Active: —</text>
@@ -936,8 +936,8 @@ const trendChart = new Chart(document.getElementById('trendChart'), {
 
 // ── AUDIO PROCESSING ──
 function getCategory(db) {
-  if (db < 30) return 'silent';
-  if (db < 35) return 'low';
+  if (db < 20) return 'silent';
+  if (db <= 30) return 'low';
   return 'noisy';
 }
 function getCategoryColor(cat) {
@@ -973,7 +973,7 @@ function processAudio() {
   if (db > peakDb) { peakDb = db; document.getElementById('statPeak').textContent = db; }
   const avg = Math.round(sessionReadings.reduce((a,b)=>a+b,0)/sessionReadings.length);
   document.getElementById('statAvg').textContent = avg;
-  const quietPct = Math.round(sessionReadings.filter(v=>v<30).length/sessionReadings.length*100);
+  const quietPct = Math.round(sessionReadings.filter(v=>v<20).length/sessionReadings.length*100);
   document.getElementById('statQuiet').textContent = quietPct + '%';
   checkAlerts(activeBench, db, cat);
   animFrame = requestAnimationFrame(processAudio);
@@ -1028,12 +1028,17 @@ function checkAlerts(bench, db, cat) {
     if (secs > 0 && secs % 15 === 0) {
       triggerAlert(`${bench.name} has been noisy for ${secs}s`, 'danger');
     }
-    // Audio alert for >75dB — throttled per bench
+    const now = Date.now();
+    noiseAlertCooldown[key] = noiseAlertCooldown[key] || { warn: 0, danger: 0 };
     if (db > 75) {
-      const now = Date.now();
-      if (!noiseAlertCooldown[key] || now - noiseAlertCooldown[key] > 20000) {
-        noiseAlertCooldown[key] = now;
+      if (now - noiseAlertCooldown[key].danger > 15000) {
+        noiseAlertCooldown[key].danger = now;
         triggerAudioAlert(bench, db);
+      }
+    } else {
+      if (now - noiseAlertCooldown[key].warn > 8000) {
+        noiseAlertCooldown[key].warn = now;
+        triggerNoiseTone(bench, db);
       }
     }
   } else {
@@ -1078,12 +1083,13 @@ function showToast(msg, type) {
 
 // ── AUDIO ALERT (>75dB) ──
 function triggerAudioAlert(bench, db) {
-  // Polite audio announcement
+  // Polite audio announcement targeted to the current bench only
   if ('speechSynthesis' in window) {
     window.speechSynthesis.cancel();
     const msg = new SpeechSynthesisUtterance(
-      `Attention please. Noise level at ${bench.name} has exceeded 75 decibels. ` +
-      `Kindly maintain silence in the library. Thank you for your cooperation.`
+      `Attention students at ${bench.name}. Your noise level has exceeded 75 decibels. ` +
+      `This announcement is only for your bench, so other readers are not disturbed. ` +
+      `Please lower your voice and maintain silence in the library. Thank you.`
     );
     msg.rate = 0.85;
     msg.pitch = 1.0;
@@ -1091,18 +1097,24 @@ function triggerAudioAlert(bench, db) {
     window.speechSynthesis.speak(msg);
   }
 
-  // Also play a soft chime
   playAlertChime();
+  showNoiseBanner(bench, db, 'danger', `${bench.name} is at ${db} dB — this alert is for your bench only. Please keep the area quiet.`);
+  addAlertItem(`⚠️ AUDIO ALERT: ${bench.name} at ${db} dB — announcement made`, 'danger');
+}
 
-  // Show banner
+function triggerNoiseTone(bench, db) {
+  playAlertChime();
+  showNoiseBanner(bench, db, 'warn', `${bench.name} is noisy at ${db} dB — please lower your voice.`);
+  addAlertItem(`🔊 Noise warning: ${bench.name} at ${db} dB`, 'warn');
+}
+
+function showNoiseBanner(bench, db, type, text) {
   const banner = document.getElementById('audioAlertBanner');
   const msg = document.getElementById('audioAlertMsg');
-  msg.textContent = `${bench.name} is at ${db} dB — above 75 dB threshold. Please maintain library silence.`;
+  msg.textContent = text;
   banner.classList.add('visible');
   if (audioAlertTimeout) clearTimeout(audioAlertTimeout);
-  audioAlertTimeout = setTimeout(() => banner.classList.remove('visible'), 12000);
-
-  addAlertItem(`⚠️ AUDIO ALERT: ${bench.name} at ${db} dB — announcement made`, 'danger');
+  audioAlertTimeout = setTimeout(() => banner.classList.remove('visible'), type === 'danger' ? 12000 : 8000);
 }
 
 function playAlertChime() {
